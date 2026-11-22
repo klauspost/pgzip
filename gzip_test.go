@@ -745,3 +745,30 @@ func TestWriterCloseAfterFlushErrorStopsOutput(t *testing.T) {
 		}
 	})
 }
+
+func TestWriterWriteAfterClose(t *testing.T) {
+	var buf bytes.Buffer
+	w := NewWriter(&buf)
+	if _, err := w.Write([]byte("hello")); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	n, err := w.Write([]byte("WORLD"))
+	if n != 0 || err == nil {
+		t.Fatalf("Write after Close: got n=%d, err=%v; want n=0 and a non-nil error (data would be silently dropped)", n, err)
+	}
+	// The stream must still decode to exactly the pre-close data.
+	r, err := NewReader(&buf)
+	if err != nil {
+		t.Fatalf("NewReader: %v", err)
+	}
+	got, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatalf("ReadAll: %v", err)
+	}
+	if string(got) != "hello" {
+		t.Fatalf("decoded %q, want %q", got, "hello")
+	}
+}
