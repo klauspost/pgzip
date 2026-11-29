@@ -273,7 +273,7 @@ func (z *Writer) writeHeader() error {
 				continue
 			}
 			if n != len(buf) {
-				z.pushError(fmt.Errorf("zlib: short write %d should be %d", n, len(buf)))
+				z.pushError(fmt.Errorf("zlib: %w %d should be %d", io.ErrShortWrite, n, len(buf)))
 				failed = true
 				close(r.notifyWritten)
 				continue
@@ -454,7 +454,7 @@ func (z *Writer) Close() error {
 		return err
 	}
 	if n != 4 {
-		err = fmt.Errorf("zlib: short write %d should be %d", n, 4)
+		err = fmt.Errorf("zlib: %w %d should be %d", io.ErrShortWrite, n, 4)
 		z.pushError(err)
 		return err
 	}

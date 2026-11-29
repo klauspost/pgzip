@@ -492,3 +492,32 @@ func TestWriterResetWaitsForOutputListener(t *testing.T) {
 		t.Fatalf("stream 2 corrupted after Reset: got %q, want %q", out, data2)
 	}
 }
+
+type shortFooterWriter struct {
+	buf       bytes.Buffer
+	writeCall int
+}
+
+func (w *shortFooterWriter) Write(p []byte) (int, error) {
+	w.writeCall++
+	if w.writeCall == 1 {
+		// Header write succeeds; the footer (4 bytes) is short.
+		return w.buf.Write(p)
+	}
+	if len(p) == 4 {
+		return w.buf.Write(p[:3])
+	}
+	return w.buf.Write(p)
+}
+
+func TestWriterReportsShortFooterWrite(t *testing.T) {
+	w := NewWriter(&shortFooterWriter{})
+	if _, err := w.Write([]byte("hello")); err != nil {
+		t.Fatalf("Write failed: %v", err)
+	}
+	if err := w.Close(); err == nil {
+		t.Fatal("Close returned nil after a short footer write")
+	} else if !errors.Is(err, io.ErrShortWrite) {
+		t.Fatalf("expected io.ErrShortWrite, got %v", err)
+	}
+}
