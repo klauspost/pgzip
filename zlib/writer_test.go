@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -567,8 +566,8 @@ func TestWriterReportsShortHeaderWrite(t *testing.T) {
 	w := NewWriter(&shortHeaderWriter{})
 	if err := w.Close(); err == nil {
 		t.Fatal("Close returned nil after a short header write")
-	} else if !strings.Contains(err.Error(), "short write") {
-		t.Fatalf("expected a short write error, got %v", err)
+	} else if !errors.Is(err, io.ErrShortWrite) {
+		t.Fatalf("expected io.ErrShortWrite, got %v", err)
 	}
 }
 
@@ -579,7 +578,7 @@ func TestWriterReportsShortDictChecksumWrite(t *testing.T) {
 	}
 	if err := w.Close(); err == nil {
 		t.Fatal("Close returned nil after a short dictionary checksum write")
-	} else if !strings.Contains(err.Error(), "short write") {
-		t.Fatalf("expected a short write error, got %v", err)
+	} else if !errors.Is(err, io.ErrShortWrite) {
+		t.Fatalf("expected io.ErrShortWrite, got %v", err)
 	}
 }
