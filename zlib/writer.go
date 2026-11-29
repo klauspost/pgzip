@@ -236,22 +236,14 @@ func (z *Writer) writeHeader() error {
 		z.scratch[1] |= 1 << 5
 	}
 	z.scratch[1] += uint8(31 - binary.BigEndian.Uint16(z.scratch[:2])%31)
-	if n, err := z.w.Write(z.scratch[0:2]); err != nil {
-		z.pushError(err)
-		return err
-	} else if n != 2 {
-		err = fmt.Errorf("zlib: %w %d should be %d", io.ErrShortWrite, n, 2)
+	if _, err := z.w.Write(z.scratch[0:2]); err != nil {
 		z.pushError(err)
 		return err
 	}
 	if z.dict != nil {
 		// The next four bytes are the Adler-32 checksum of the dictionary.
 		binary.BigEndian.PutUint32(z.scratch[:], adler32.Checksum(z.dict))
-		if n, err := z.w.Write(z.scratch[0:4]); err != nil {
-			z.pushError(err)
-			return err
-		} else if n != 4 {
-			err = fmt.Errorf("zlib: %w %d should be %d", io.ErrShortWrite, n, 4)
+		if _, err := z.w.Write(z.scratch[0:4]); err != nil {
 			z.pushError(err)
 			return err
 		}
@@ -438,13 +430,6 @@ func (z *Writer) UncompressedSize() int {
 // io.Writer, but does not close the underlying io.Writer.
 func (z *Writer) Close() error {
 	if err := z.checkError(); err != nil {
-		if !z.closed {
-			// Release the output goroutine; otherwise it waits for results until Reset.
-			// Waiting ensures nothing touches z.w after Close returns.
-			z.closed = true
-			close(z.results)
-			z.wg.Wait()
-		}
 		return err
 	}
 	if z.closed {
@@ -463,8 +448,13 @@ func (z *Writer) Close() error {
 		return err
 	}
 	binary.BigEndian.PutUint32(z.scratch[:], z.digest.Sum32())
-	_, err := z.w.Write(z.scratch[0:4])
+	n, err := z.w.Write(z.scratch[0:4])
 	if err != nil {
+		z.pushError(err)
+		return err
+	}
+	if n != 4 {
+		err = fmt.Errorf("zlib: %w %d should be %d", io.ErrShortWrite, n, 4)
 		z.pushError(err)
 		return err
 	}

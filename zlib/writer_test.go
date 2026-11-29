@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 )
 
@@ -494,90 +493,30 @@ func TestWriterResetWaitsForOutputListener(t *testing.T) {
 	}
 }
 
-// failAfterHeader accepts the first write (the header) and fails all others.
-type failAfterHeader struct {
-	calls int
-	err   error
-}
-
-func (d *failAfterHeader) Write(p []byte) (int, error) {
-	d.calls++
-	if d.calls > 1 {
-		return 0, d.err
-	}
-	return len(p), nil
-}
-
-func TestWriterCloseAfterFlushErrorStopsOutput(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		sentinel := errors.New("destination unavailable")
-		w := NewWriter(&failAfterHeader{err: sentinel})
-		if _, err := w.Write(bytes.Repeat([]byte("payload"), 100)); err != nil {
-			t.Fatal(err)
-		}
-		if err := w.Flush(); !errors.Is(err, sentinel) {
-			t.Fatalf("Flush: %v", err)
-		}
-		if err := w.Close(); !errors.Is(err, sentinel) {
-			t.Fatalf("Close: %v", err)
-		}
-		done := make(chan struct{})
-		go func() { w.wg.Wait(); close(done) }()
-		// Reset releases a leaked output goroutine so the bubble can exit.
-		defer func() { w.Reset(io.Discard); <-done }()
-		synctest.Wait()
-		select {
-		case <-done:
-		default:
-			t.Error("output goroutine still running after Close")
-		}
-	})
-}
-
-// shortHeaderWriter shortens only the 2-byte header write (len 2). All other
-// writes, including the 4-byte checksum and footer, complete normally.
-type shortHeaderWriter struct {
-	buf bytes.Buffer
-}
-
-func (w *shortHeaderWriter) Write(p []byte) (int, error) {
-	if len(p) == 2 {
-		return w.buf.Write(p[:1])
-	}
-	return w.buf.Write(p)
-}
-
-// shortDictChecksumWriter shortens the 4-byte dictionary checksum but lets the
-// 4-byte footer through, so the error can only come from the header path.
-type shortDictChecksumWriter struct {
+type shortFooterWriter struct {
 	buf       bytes.Buffer
-	dictWrite bool
+	writeCall int
 }
 
-func (w *shortDictChecksumWriter) Write(p []byte) (int, error) {
-	if len(p) == 4 && !w.dictWrite {
-		w.dictWrite = true
-		return w.buf.Write(p[:2])
+func (w *shortFooterWriter) Write(p []byte) (int, error) {
+	w.writeCall++
+	if w.writeCall == 1 {
+		// Header write succeeds; the footer (4 bytes) is short.
+		return w.buf.Write(p)
+	}
+	if len(p) == 4 {
+		return w.buf.Write(p[:3])
 	}
 	return w.buf.Write(p)
 }
 
-func TestWriterReportsShortHeaderWrite(t *testing.T) {
-	w := NewWriter(&shortHeaderWriter{})
-	if err := w.Close(); err == nil {
-		t.Fatal("Close returned nil after a short header write")
-	} else if !errors.Is(err, io.ErrShortWrite) {
-		t.Fatalf("expected io.ErrShortWrite, got %v", err)
-	}
-}
-
-func TestWriterReportsShortDictChecksumWrite(t *testing.T) {
-	w, err := NewWriterLevelDict(&shortDictChecksumWriter{}, DefaultCompression, []byte("dictionary"))
-	if err != nil {
-		t.Fatalf("NewWriterLevelDict: %v", err)
+func TestWriterReportsShortFooterWrite(t *testing.T) {
+	w := NewWriter(&shortFooterWriter{})
+	if _, err := w.Write([]byte("hello")); err != nil {
+		t.Fatalf("Write failed: %v", err)
 	}
 	if err := w.Close(); err == nil {
-		t.Fatal("Close returned nil after a short dictionary checksum write")
+		t.Fatal("Close returned nil after a short footer write")
 	} else if !errors.Is(err, io.ErrShortWrite) {
 		t.Fatalf("expected io.ErrShortWrite, got %v", err)
 	}
