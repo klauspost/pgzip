@@ -311,6 +311,9 @@ func (z *Writer) Write(p []byte) (int, error) {
 	if err := z.checkError(); err != nil {
 		return 0, err
 	}
+	if z.closed {
+		return 0, errors.New("gzip: write after close")
+	}
 	// Write the GZIP header lazily.
 	if !z.wroteHeader {
 		z.wroteHeader = true
@@ -513,13 +516,14 @@ func (z *Writer) Close() error {
 		return nil
 	}
 
-	z.closed = true
 	if !z.wroteHeader {
 		z.Write(nil)
 		if err := z.checkError(); err != nil {
+			z.closed = true
 			return err
 		}
 	}
+	z.closed = true
 	z.compressCurrent(true)
 	close(z.results)
 	if err := z.checkError(); err != nil {
