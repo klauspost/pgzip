@@ -193,6 +193,16 @@ func put2(p []byte, v uint16) {
 	p[1] = uint8(v >> 8)
 }
 
+// write writes b to z.w and reports io.ErrShortWrite if the underlying
+// writer accepts fewer bytes than requested without returning an error.
+func (z *Writer) write(b []byte) error {
+	n, err := z.w.Write(b)
+	if err == nil && n < len(b) {
+		err = io.ErrShortWrite
+	}
+	return err
+}
+
 func put4(p []byte, v uint32) {
 	p[0] = uint8(v >> 0)
 	p[1] = uint8(v >> 8)
@@ -206,12 +216,10 @@ func (z *Writer) writeBytes(b []byte) error {
 		return errors.New("gzip.Write: Extra data is too large")
 	}
 	put2(z.buf[0:2], uint16(len(b)))
-	_, err := z.w.Write(z.buf[0:2])
-	if err != nil {
+	if err := z.write(z.buf[0:2]); err != nil {
 		return err
 	}
-	_, err = z.w.Write(b)
-	return err
+	return z.write(b)
 }
 
 // writeString writes a UTF-8 string s in GZIP's format to z.w.
@@ -232,17 +240,20 @@ func (z *Writer) writeString(s string) (err error) {
 		for _, v := range s {
 			b = append(b, byte(v))
 		}
-		_, err = z.w.Write(b)
+		err = z.write(b)
 	} else {
-		_, err = io.WriteString(z.w, s)
+		n, werr := io.WriteString(z.w, s)
+		err = werr
+		if err == nil && n < len(s) {
+			err = io.ErrShortWrite
+		}
 	}
 	if err != nil {
 		return err
 	}
 	// GZIP strings are NUL-terminated.
 	z.buf[0] = 0
-	_, err = z.w.Write(z.buf[0:1])
-	return err
+	return z.write(z.buf[0:1])
 }
 
 // compressCurrent will compress the data currently buffered
@@ -336,32 +347,30 @@ func (z *Writer) Write(p []byte) (int, error) {
 			z.buf[8] = 0
 		}
 		z.buf[9] = z.OS
-		var n int
 		var err error
-		n, err = z.w.Write(z.buf[0:10])
-		if err != nil {
+		if err = z.write(z.buf[0:10]); err != nil {
 			z.pushError(err)
-			return n, err
+			return 0, err
 		}
 		if z.Extra != nil {
 			err = z.writeBytes(z.Extra)
 			if err != nil {
 				z.pushError(err)
-				return n, err
+				return 0, err
 			}
 		}
 		if z.Name != "" {
 			err = z.writeString(z.Name)
 			if err != nil {
 				z.pushError(err)
-				return n, err
+				return 0, err
 			}
 		}
 		if z.Comment != "" {
 			err = z.writeString(z.Comment)
 			if err != nil {
 				z.pushError(err)
-				return n, err
+				return 0, err
 			}
 		}
 		// Start receiving data from compressors
