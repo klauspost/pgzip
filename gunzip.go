@@ -553,6 +553,7 @@ func (z *Reader) WriteTo(w io.Writer) (n int64, err error) {
 		}
 		z.blockPool <- z.current
 		z.current = nil
+		z.roff = 0
 	}
 	for z.err == nil && !z.lastBlock {
 		// Read from input
