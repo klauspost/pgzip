@@ -358,7 +358,8 @@ func TestReaderReadAfterClose(t *testing.T) {
 	}
 }
 
-func TestWriteToAfterReadDrainedBlock(t *testing.T) {
+func partiallyReadBlock(t *testing.T) io.Reader {
+	t.Helper()
 	var buf bytes.Buffer
 	zw := NewWriter(&buf)
 	if _, err := zw.Write(bytes.Repeat([]byte("x"), 3000)); err != nil {
@@ -371,11 +372,27 @@ func TestWriteToAfterReadDrainedBlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { zr.Close() })
 	if _, err := io.ReadFull(zr, make([]byte, 1000)); err != nil {
 		t.Fatal(err)
 	}
+	return zr
+}
+
+func TestWriteToAfterReadDrainedBlock(t *testing.T) {
+	zr := partiallyReadBlock(t)
 	if _, err := zr.Read(make([]byte, 4096)); err != nil && err != io.EOF {
 		t.Fatal(err)
+	}
+	if n, err := io.Copy(io.Discard, zr); err != nil || n != 0 {
+		t.Fatalf("io.Copy after drain: n=%d err=%v", n, err)
+	}
+}
+
+func TestRepeatedWriteToAfterPartialRead(t *testing.T) {
+	zr := partiallyReadBlock(t)
+	if n, err := io.Copy(io.Discard, zr); err != nil || n != 2000 {
+		t.Fatalf("io.Copy after partial read: n=%d err=%v", n, err)
 	}
 	if n, err := io.Copy(io.Discard, zr); err != nil || n != 0 {
 		t.Fatalf("io.Copy after drain: n=%d err=%v", n, err)
