@@ -84,6 +84,7 @@ type Reader struct {
 	size         uint32
 	flg          byte
 	buf          [512]byte
+	strLen       int // bytes consumed by the last readString call
 	err          error
 	closeErr     chan error
 	multistream  atomic.Bool
@@ -223,6 +224,13 @@ func get4(p []byte) uint32 {
 	return uint32(p[0]) | uint32(p[1])<<8 | uint32(p[2])<<16 | uint32(p[3])<<24
 }
 
+func noEOF(err error) error {
+	if err == io.EOF {
+		return io.ErrUnexpectedEOF
+	}
+	return err
+}
+
 func (z *Reader) readString() (string, error) {
 	var err error
 	needconv := false
@@ -232,12 +240,13 @@ func (z *Reader) readString() (string, error) {
 		}
 		z.buf[i], err = z.r.ReadByte()
 		if err != nil {
-			return "", err
+			return "", noEOF(err)
 		}
 		if z.buf[i] > 0x7f {
 			needconv = true
 		}
 		if z.buf[i] == 0 {
+			z.strLen = i + 1
 			// GZIP (RFC 1952) specifies that strings are NUL-terminated ISO 8859-1 (Latin-1).
 			if needconv {
 				s := make([]rune, 0, i)
@@ -254,7 +263,7 @@ func (z *Reader) readString() (string, error) {
 func (z *Reader) read2() (uint32, error) {
 	_, err := io.ReadFull(z.r, z.buf[0:2])
 	if err != nil {
-		return 0, err
+		return 0, noEOF(err)
 	}
 	return uint32(z.buf[0]) | uint32(z.buf[1])<<8, nil
 }
@@ -284,8 +293,10 @@ func (z *Reader) readHeader(save bool) error {
 		}
 		data := make([]byte, n)
 		if _, err = io.ReadFull(z.r, data); err != nil {
-			return err
+			return noEOF(err)
 		}
+		z.digest.Write(z.buf[0:2])
+		z.digest.Write(data)
 		if save {
 			z.Extra = data
 		}
@@ -296,6 +307,7 @@ func (z *Reader) readHeader(save bool) error {
 		if s, err = z.readString(); err != nil {
 			return err
 		}
+		z.digest.Write(z.buf[0:z.strLen])
 		if save {
 			z.Name = s
 		}
@@ -305,6 +317,7 @@ func (z *Reader) readHeader(save bool) error {
 		if s, err = z.readString(); err != nil {
 			return err
 		}
+		z.digest.Write(z.buf[0:z.strLen])
 		if save {
 			z.Comment = s
 		}
@@ -313,7 +326,7 @@ func (z *Reader) readHeader(save bool) error {
 	if z.flg&flagHdrCrc != 0 {
 		n, err := z.read2()
 		if err != nil {
-			return err
+			return noEOF(err)
 		}
 		sum := z.digest.Sum32() & 0xFFFF
 		if n != sum {
