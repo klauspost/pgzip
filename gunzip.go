@@ -50,6 +50,8 @@ var (
 	ErrChecksum = errors.New("gzip: invalid checksum")
 	// ErrHeader is returned when reading GZIP data that has an invalid header.
 	ErrHeader = errors.New("gzip: invalid header")
+
+	errClosed = errors.New("gzip: reader closed")
 )
 
 // The gzip file stores a header giving metadata about the compressed file.
@@ -346,14 +348,18 @@ func (z *Reader) readHeader(save bool) error {
 }
 
 func (z *Reader) killReadAhead() error {
+	z.mu.Lock()
+	defer z.mu.Unlock()
 	if !z.readAheadStarted.Load() {
+		if z.err == nil {
+			z.err = errClosed
+		}
 		return nil
 	}
 
-	z.mu.Lock()
-	defer z.mu.Unlock()
 	if z.closeReader != nil {
 		close(z.closeReader)
+		z.closeReader = nil
 	}
 
 	// Wait for decompressor to be closed and return error, if any.
@@ -367,6 +373,10 @@ func (z *Reader) killReadAhead() error {
 	if cap(z.current) > 0 {
 		z.blockPool <- z.current
 		z.current = nil
+	}
+	z.readAheadStarted.Store(false)
+	if z.err == nil {
+		z.err = errClosed
 	}
 	if !ok {
 		// Channel is closed, so if there was any error it has already been returned.
@@ -549,6 +559,9 @@ func (z *Reader) Read(p []byte) (n int, err error) {
 }
 
 func (z *Reader) WriteTo(w io.Writer) (n int64, err error) {
+	if z.err != nil {
+		return 0, z.err
+	}
 	if z.readAheadStarted.CompareAndSwap(false, true) {
 		z.doReadAhead()
 	}
@@ -606,10 +619,6 @@ func (z *Reader) WriteTo(w io.Writer) (n int64, err error) {
 		if cap(read.b) > 0 {
 			z.blockPool <- read.b
 		}
-	}
-	// WriterTo must not return io.EOF; io.Copy surfaces it to callers (#38).
-	if z.err == io.EOF {
-		return total, nil
 	}
 	return total, z.err
 }
