@@ -354,6 +354,40 @@ func TestDeterministicL6(t *testing.T)  { testDeterm(6, t) }
 func TestDeterministicL7(t *testing.T)  { testDeterm(7, t) }
 func TestDeterministicL8(t *testing.T)  { testDeterm(8, t) }
 func TestDeterministicL9(t *testing.T)  { testDeterm(9, t) }
+func TestDeterministicL10(t *testing.T) { testDeterm(10, t) }
+
+func TestUltraCompression(t *testing.T) {
+	in := bytes.Repeat([]byte("The quick brown fox jumps over the lazy dog. 1234567890\n"), 10000)
+	var buf bytes.Buffer
+	w, err := NewWriterLevel(&buf, UltraCompression)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.SetConcurrency(100<<10, 4)
+	if _, err := w.Write(in); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if xfl := buf.Bytes()[8]; xfl != 2 {
+		t.Errorf("XFL = %d, want 2", xfl)
+	}
+	r, err := NewReader(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, in) {
+		t.Fatal("round trip mismatch")
+	}
+	if _, err := NewWriterLevel(io.Discard, UltraCompression+1); err == nil {
+		t.Error("expected error for level above UltraCompression")
+	}
+}
 
 func testDeterm(i int, t *testing.T) {
 	var length = defaultBlockSize*defaultBlocks + 500
@@ -411,15 +445,16 @@ func testDeterm(i int, t *testing.T) {
 	}
 }
 
-func BenchmarkGzipL1(b *testing.B) { benchmarkGzipN(b, 1) }
-func BenchmarkGzipL2(b *testing.B) { benchmarkGzipN(b, 2) }
-func BenchmarkGzipL3(b *testing.B) { benchmarkGzipN(b, 3) }
-func BenchmarkGzipL4(b *testing.B) { benchmarkGzipN(b, 4) }
-func BenchmarkGzipL5(b *testing.B) { benchmarkGzipN(b, 5) }
-func BenchmarkGzipL6(b *testing.B) { benchmarkGzipN(b, 6) }
-func BenchmarkGzipL7(b *testing.B) { benchmarkGzipN(b, 7) }
-func BenchmarkGzipL8(b *testing.B) { benchmarkGzipN(b, 8) }
-func BenchmarkGzipL9(b *testing.B) { benchmarkGzipN(b, 9) }
+func BenchmarkGzipL1(b *testing.B)  { benchmarkGzipN(b, 1) }
+func BenchmarkGzipL2(b *testing.B)  { benchmarkGzipN(b, 2) }
+func BenchmarkGzipL3(b *testing.B)  { benchmarkGzipN(b, 3) }
+func BenchmarkGzipL4(b *testing.B)  { benchmarkGzipN(b, 4) }
+func BenchmarkGzipL5(b *testing.B)  { benchmarkGzipN(b, 5) }
+func BenchmarkGzipL6(b *testing.B)  { benchmarkGzipN(b, 6) }
+func BenchmarkGzipL7(b *testing.B)  { benchmarkGzipN(b, 7) }
+func BenchmarkGzipL8(b *testing.B)  { benchmarkGzipN(b, 8) }
+func BenchmarkGzipL9(b *testing.B)  { benchmarkGzipN(b, 9) }
+func BenchmarkGzipL10(b *testing.B) { benchmarkGzipN(b, 10) }
 
 func benchmarkGzipN(b *testing.B, level int) {
 	dat, _ := os.ReadFile("testdata/test.json")
@@ -540,7 +575,7 @@ func TestWriteError(t *testing.T) {
 
 	// We create our own buffer to control number of writes.
 	copyBuf := make([]byte, 128)
-	for l := range 10 {
+	for l := range UltraCompression + 1 {
 		t.Run("level-"+strconv.Itoa(l), func(t *testing.T) {
 			for fail := 1; fail < n; fail *= 10 {
 				// Fail after 'fail' writes

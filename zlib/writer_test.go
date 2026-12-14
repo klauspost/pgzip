@@ -54,7 +54,8 @@ func TestWriterLevels(t *testing.T) {
 		DefaultCompression,
 		HuffmanOnly,
 		ConstantCompression,
-		0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+		UltraCompression,
+		0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
 	}
 
 	for _, lvl := range levels {
@@ -325,6 +326,20 @@ func TestWriterFlush(t *testing.T) {
 	}
 }
 
+func TestWriterUltraFLevel(t *testing.T) {
+	var buf bytes.Buffer
+	w, err := NewWriterLevel(&buf, UltraCompression)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if fl := buf.Bytes()[1] >> 6; fl != 3 {
+		t.Errorf("FLEVEL = %d, want 3", fl)
+	}
+}
+
 func TestWriterInvalidLevelsAndParameters(t *testing.T) {
 	var buf bytes.Buffer
 
@@ -332,8 +347,8 @@ func TestWriterInvalidLevelsAndParameters(t *testing.T) {
 	if _, err := NewWriterLevel(&buf, -3); err == nil {
 		t.Errorf("expected error for level -3, got nil")
 	}
-	if _, err := NewWriterLevel(&buf, 10); err == nil {
-		t.Errorf("expected error for level 10, got nil")
+	if _, err := NewWriterLevel(&buf, 11); err == nil {
+		t.Errorf("expected error for level 11, got nil")
 	}
 
 	w := NewWriter(&buf)

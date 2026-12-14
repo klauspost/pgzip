@@ -38,6 +38,12 @@ const (
 	DefaultCompression  = flate.DefaultCompression
 	ConstantCompression = flate.ConstantCompression
 	HuffmanOnly         = flate.HuffmanOnly
+
+	// UltraCompression is the strongest and slowest level.
+	// See flate.UltraCompression.
+	// Each block compressed in parallel holds its own encoder of up to about 20 MB,
+	// so memory use scales with the number of blocks set by SetConcurrency.
+	UltraCompression = flate.UltraCompression
 )
 
 var (
@@ -121,7 +127,7 @@ func NewWriter(w io.Writer) *Writer {
 // of assuming DefaultCompression.
 //
 // The compression level can be DefaultCompression, NoCompression, HuffmanOnly
-// or any integer value between BestSpeed and BestCompression inclusive.
+// or any integer value between BestSpeed and UltraCompression inclusive.
 // The error returned will be nil if the level is valid.
 func NewWriterLevel(w io.Writer, level int) (*Writer, error) {
 	return NewWriterLevelDict(w, level, nil)
@@ -133,7 +139,7 @@ func NewWriterLevel(w io.Writer, level int) (*Writer, error) {
 // The dictionary may be nil. If not, its contents should not be modified until
 // the Writer is closed.
 func NewWriterLevelDict(w io.Writer, level int, dict []byte) (*Writer, error) {
-	if level < HuffmanOnly || level > BestCompression {
+	if level < HuffmanOnly || level > UltraCompression {
 		return nil, fmt.Errorf("zlib: invalid compression level: %d", level)
 	}
 	z := new(Writer)
@@ -227,7 +233,7 @@ func (z *Writer) writeHeader() error {
 		z.scratch[1] = 1 << 6
 	case 6, -1:
 		z.scratch[1] = 2 << 6
-	case 7, 8, 9:
+	case 7, 8, 9, 10:
 		z.scratch[1] = 3 << 6
 	default:
 		z.scratch[1] = 0 << 6
