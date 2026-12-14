@@ -33,6 +33,12 @@ const (
 	DefaultCompression  = flate.DefaultCompression
 	ConstantCompression = flate.ConstantCompression
 	HuffmanOnly         = flate.HuffmanOnly
+
+	// UltraCompression is the strongest and slowest level.
+	// See flate.UltraCompression.
+	// Each block compressed in parallel holds its own encoder of up to about 20 MB,
+	// so memory use scales with the number of blocks set by SetConcurrency.
+	UltraCompression = flate.UltraCompression
 )
 
 // A Writer is an io.WriteCloser.
@@ -109,10 +115,10 @@ func NewWriter(w io.Writer) *Writer {
 // of assuming DefaultCompression.
 //
 // The compression level can be DefaultCompression, NoCompression, or any
-// integer value between BestSpeed and BestCompression inclusive. The error
+// integer value between BestSpeed and UltraCompression inclusive. The error
 // returned will be nil if the level is valid.
 func NewWriterLevel(w io.Writer, level int) (*Writer, error) {
-	if level < ConstantCompression || level > BestCompression {
+	if level < ConstantCompression || level > UltraCompression {
 		return nil, fmt.Errorf("gzip: invalid compression level: %d", level)
 	}
 	z := new(Writer)
@@ -342,7 +348,7 @@ func (z *Writer) Write(p []byte) (int, error) {
 			z.buf[3] |= 0x10
 		}
 		put4(z.buf[4:8], uint32(z.ModTime.Unix()))
-		if z.level == BestCompression {
+		if z.level >= BestCompression {
 			z.buf[8] = 2
 		} else if z.level == BestSpeed {
 			z.buf[8] = 4
