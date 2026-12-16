@@ -461,8 +461,13 @@ func (z *Writer) Close() error {
 		return err
 	}
 	binary.BigEndian.PutUint32(z.scratch[:], z.digest.Sum32())
-	_, err := z.w.Write(z.scratch[0:4])
+	n, err := z.w.Write(z.scratch[0:4])
 	if err != nil {
+		z.pushError(err)
+		return err
+	}
+	if n != 4 {
+		err = fmt.Errorf("zlib: %w %d should be %d", io.ErrShortWrite, n, 4)
 		z.pushError(err)
 		return err
 	}

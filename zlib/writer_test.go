@@ -548,3 +548,34 @@ func TestWriterCloseAfterFlushErrorStopsOutput(t *testing.T) {
 		}
 	})
 }
+
+// shortFooterWriter shortens the 4-byte Adler-32 footer that Close appends,
+// leaving the 2-byte header and the deflate payload untouched. It only
+// shortens a 4-byte write once payload bytes have been written, so a short
+// deflate block cannot be mistaken for the footer.
+type shortFooterWriter struct {
+	buf        bytes.Buffer
+	sawPayload bool
+}
+
+func (w *shortFooterWriter) Write(p []byte) (int, error) {
+	if len(p) == 4 && w.sawPayload {
+		return w.buf.Write(p[:3])
+	}
+	if len(p) != 4 {
+		w.sawPayload = true
+	}
+	return w.buf.Write(p)
+}
+
+func TestWriterReportsShortFooterWrite(t *testing.T) {
+	w := NewWriter(&shortFooterWriter{})
+	if _, err := w.Write(bytes.Repeat([]byte("payload"), 100)); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if err := w.Close(); err == nil {
+		t.Fatal("Close returned nil after a short footer write")
+	} else if !errors.Is(err, io.ErrShortWrite) {
+		t.Fatalf("expected io.ErrShortWrite, got %v", err)
+	}
+}
