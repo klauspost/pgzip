@@ -555,6 +555,22 @@ Found:
 	}
 }
 
+func TestReadReportsTrailerErrorImmediately(t *testing.T) {
+	data := gunzipTests[0].gzip // empty member
+	r, err := NewReader(bytes.NewReader(data[:len(data)-1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+
+	for i := 0; i < 2; i++ {
+		n, err := r.Read(make([]byte, 1))
+		if n != 0 || err != io.ErrUnexpectedEOF {
+			t.Fatalf("read %d: got (%d, %v), want (0, io.ErrUnexpectedEOF)", i, n, err)
+		}
+	}
+}
+
 func TestWriteTo(t *testing.T) {
 	input := make([]byte, 100000)
 	n, err := rand.Read(input)
