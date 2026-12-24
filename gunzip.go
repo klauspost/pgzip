@@ -525,7 +525,7 @@ func (z *Reader) Read(p []byte) (n int, err error) {
 						z.blockPool <- read.b
 					}
 					z.err = read.err
-					return
+					return 0, z.err
 				}
 				if read.err == io.EOF {
 					z.lastBlock = true
