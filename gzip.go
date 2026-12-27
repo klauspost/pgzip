@@ -85,6 +85,9 @@ func (z *Writer) SetConcurrency(blockSize, blocks int) error {
 	if blocks <= 0 {
 		return errors.New("gzip: blocks cannot be zero or less")
 	}
+	if z.wroteHeader {
+		return errors.New("gzip: cannot set concurrency after write has started")
+	}
 	if blockSize == z.blockSize && blocks == z.blocks {
 		return nil
 	}
