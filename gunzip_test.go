@@ -381,6 +381,24 @@ func TestDecompressorWrapped(t *testing.T) {
 	}
 }
 
+func TestReaderResetClearsOptionalHeaderFields(t *testing.T) {
+	r, err := NewReader(bytes.NewReader(buildFHCRCStream(t, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if r.Name == "" || r.Comment == "" || len(r.Extra) == 0 {
+		t.Fatalf("missing optional fields in first header: %+v", r.Header)
+	}
+
+	if err := r.Reset(bytes.NewReader(gzipTestData(t))); err != nil {
+		t.Fatal(err)
+	}
+	if r.Name != "" || r.Comment != "" || r.Extra != nil {
+		t.Fatalf("unexpected optional fields after Reset: %+v", r.Header)
+	}
+}
+
 func TestDecompressorReset(t *testing.T) {
 	b := new(bytes.Buffer)
 	var gzip *Reader

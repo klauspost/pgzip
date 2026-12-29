@@ -171,6 +171,7 @@ func NewReaderN(r io.Reader, blockSize, blocks int) (*Reader, error) {
 // This permits reusing a Reader rather than allocating a new one.
 func (z *Reader) Reset(r io.Reader) error {
 	z.killReadAhead()
+	z.Header = Header{}
 	z.r = makeReader(r)
 	z.digest = crc32.NewIEEE()
 	z.size = 0
